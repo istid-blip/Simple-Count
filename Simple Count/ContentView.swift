@@ -1,13 +1,11 @@
 import SwiftUI
 import Observation
 
-// --- 1. MODELS ---
 struct Player: Identifiable, Codable {
     var id = UUID()
     var score: Int = 0
 }
 
-// NEW: Blueprint for a history record
 struct HistoryEntry: Identifiable, Codable {
     var id = UUID()
     let date: Date
@@ -15,17 +13,15 @@ struct HistoryEntry: Identifiable, Codable {
     let value: String
 }
 
-// --- 2. DATA MANAGER ---
 @Observable
 class ScoreManager {
     private let singleKey = "single_count"
     private let multiKey = "multi_scores"
-    private let historyKey = "history_log" // NEW: Key for saving history
+    private let historyKey = "history_log"
     
     var singleCount: Int = 0
     var players: [Player] = [Player(), Player()]
-    var history: [HistoryEntry] = [] // NEW: The list of past resets
-
+    var history: [HistoryEntry] = []
     init() { load() }
 
     func updateSingle(delta: Int) {
@@ -33,7 +29,6 @@ class ScoreManager {
         saveSingle()
     }
 
-    // NEW: Log the score before resetting single
     func resetSingle() {
         let entry = HistoryEntry(date: Date(), mode: "Single", value: "\(singleCount)")
         history.insert(entry, at: 0)
@@ -54,7 +49,6 @@ class ScoreManager {
         saveMulti()
     }
 
-    // NEW: Log all player scores before resetting
     func resetPlayers() {
         let scoreString = players.enumerated()
             .map { "P\($0 + 1): \($1.score)" }
@@ -70,7 +64,6 @@ class ScoreManager {
         saveHistory()
     }
     
-    // NEW: Clear history function
     func clearHistory() {
         history.removeAll()
         saveHistory()
@@ -84,7 +77,6 @@ class ScoreManager {
         }
     }
 
-    // NEW: Save history to memory
     func saveHistory() {
         if let encoded = try? JSONEncoder().encode(history) {
             UserDefaults.standard.set(encoded, forKey: historyKey)
@@ -99,7 +91,6 @@ class ScoreManager {
             players = decoded
         }
         
-        // NEW: Load history from memory
         if let data = UserDefaults.standard.data(forKey: historyKey),
            let decoded = try? JSONDecoder().decode([HistoryEntry].self, from: data) {
             history = decoded
@@ -107,12 +98,11 @@ class ScoreManager {
     }
 }
 
-// --- 3. MAIN INTERFACE ---
 struct ContentView: View {
     @State private var manager = ScoreManager()
     @State private var isMultiMode = false
     @State private var showingResetAlert = false
-    @State private var showingHistory = false // NEW: This is the "switch" for the history window
+    @State private var showingHistory = false
     
     let playerColors: [Color] = [.blue, .red, .green, .orange, .purple, .pink, .teal]
     
@@ -178,7 +168,6 @@ struct ContentView: View {
             }
             .navigationTitle("Simple Count")
             .toolbar {
-                // NEW: History Button on the top left
                 ToolbarItemGroup(placement: .navigationBarLeading) {
                     Button {
                         showingHistory = true
@@ -206,7 +195,6 @@ struct ContentView: View {
             } message: {
                 Text(isMultiMode ? "This will reset all player scores to zero." : "This will reset the counter to zero.")
             }
-            // NEW: The popup window (sheet) for history
             .sheet(isPresented: $showingHistory) {
                 HistoryView(manager: manager)
             }
@@ -214,10 +202,9 @@ struct ContentView: View {
     }
 }
 
-// --- 4. NEW HISTORY VIEW ---
 struct HistoryView: View {
     var manager: ScoreManager
-    @Environment(\.dismiss) var dismiss // Helps close the window
+    @Environment(\.dismiss) var dismiss
 
     var body: some View {
         NavigationStack {
