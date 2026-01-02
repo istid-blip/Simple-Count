@@ -1,105 +1,40 @@
 import SwiftUI
-import Observation
+import SwiftData
 
-struct Player: Identifiable, Codable {
-    var id = UUID()
-    var score: Int = 0
+@Model
+class Player {
+    var score: Int
+
+    var dateCreated: Date = Date()
+    
+    init(score: Int = 0) {
+        self.score = score
+    }
 }
 
-struct HistoryEntry: Identifiable, Codable {
-    var id = UUID()
-    let date: Date
-    let mode: String
-    let value: String
-}
-
-@Observable
-class ScoreManager {
-    private let singleKey = "single_count"
-    private let multiKey = "multi_scores"
-    private let historyKey = "history_log"
+@Model
+class HistoryEntry {
+    var date: Date
+    var mode: String
+    var value: String
     
-    var singleCount: Int = 0
-    var players: [Player] = [Player(), Player()]
-    var history: [HistoryEntry] = []
-    init() { load() }
-
-    func updateSingle(delta: Int) {
-        singleCount += delta
-        saveSingle()
-    }
-
-    func resetSingle() {
-        let entry = HistoryEntry(date: Date(), mode: "Single", value: "\(singleCount)")
-        history.insert(entry, at: 0)
-        singleCount = 0
-        saveSingle()
-        saveHistory()
-    }
-
-    func updateMulti(playerID: UUID, delta: Int) {
-        if let index = players.firstIndex(where: { $0.id == playerID }) {
-            players[index].score += delta
-            saveMulti()
-        }
-    }
-
-    func addPlayer() {
-        players.append(Player())
-        saveMulti()
-    }
-
-    func resetPlayers() {
-        let scoreString = players.enumerated()
-            .map { "P\($0 + 1): \($1.score)" }
-            .joined(separator: ", ")
-        
-        let entry = HistoryEntry(date: Date(), mode: "Players", value: scoreString)
-        history.insert(entry, at: 0)
-        
-        for index in players.indices {
-            players[index].score = 0
-        }
-        saveMulti()
-        saveHistory()
-    }
-    
-    func clearHistory() {
-        history.removeAll()
-        saveHistory()
-    }
-
-    private func saveSingle() { UserDefaults.standard.set(singleCount, forKey: singleKey) }
-    
-    func saveMulti() {
-        if let encoded = try? JSONEncoder().encode(players) {
-            UserDefaults.standard.set(encoded, forKey: multiKey)
-        }
-    }
-
-    func saveHistory() {
-        if let encoded = try? JSONEncoder().encode(history) {
-            UserDefaults.standard.set(encoded, forKey: historyKey)
-        }
-    }
-    
-    private func load() {
-        singleCount = UserDefaults.standard.integer(forKey: singleKey)
-        
-        if let data = UserDefaults.standard.data(forKey: multiKey),
-           let decoded = try? JSONDecoder().decode([Player].self, from: data) {
-            players = decoded
-        }
-        
-        if let data = UserDefaults.standard.data(forKey: historyKey),
-           let decoded = try? JSONDecoder().decode([HistoryEntry].self, from: data) {
-            history = decoded
-        }
+    init(date: Date, mode: String, value: String) {
+        self.date = date
+        self.mode = mode
+        self.value = value
     }
 }
 
 struct ContentView: View {
-    @State private var manager = ScoreManager()
+
+    @Environment(\.modelContext) private var context
+    
+
+    @Query(sort: \Player.dateCreated) private var players: [Player]
+    
+
+    @AppStorage("single_count") private var singleCount: Int = 0
+    
     @State private var isMultiMode = false
     @State private var showingResetAlert = false
     @State private var showingHistory = false
@@ -118,7 +53,7 @@ struct ContentView: View {
 
                 if isMultiMode {
                     List {
-                        ForEach(Array(manager.players.enumerated()), id: \.element.id) { index, player in
+                        ForEach(Array(players.enumerated()), id: \.element) { index, player in
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text("Player \(index + 1)").font(.caption).foregroundColor(.secondary)
@@ -126,10 +61,10 @@ struct ContentView: View {
                                 }
                                 Spacer()
                                 HStack(spacing: 25) {
-                                    Button(action: { manager.updateMulti(playerID: player.id, delta: -1) }) {
+                                    Button(action: { player.score -= 1 }) {
                                         Image(systemName: "minus.circle.fill").font(.largeTitle).foregroundColor(.secondary)
                                     }
-                                    Button(action: { manager.updateMulti(playerID: player.id, delta: 1) }) {
+                                    Button(action: { player.score += 1 }) {
                                         Image(systemName: "plus.circle.fill").font(.largeTitle).foregroundColor(playerColors[index % playerColors.count])
                                     }
                                 }
@@ -137,28 +72,31 @@ struct ContentView: View {
                             }
                             .padding(.vertical, 8)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                if manager.players.count > 2 {
-                                    Button(role: .destructive) {
-                                        manager.players.removeAll(where: { $0.id == player.id })
-                                        manager.saveMulti()
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
+                                Button(role: .destructive) {
+                                    context.delete(player)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
                                 }
                             }
                         }
                     }
                     .listStyle(.plain)
+                    .onAppear {
+                                            if players.isEmpty {
+                                                context.insert(Player(score: 0))
+                                                context.insert(Player(score: 0))
+                                            }
+                                        }
                 } else {
                     VStack {
                         Spacer().frame(height: 40)
-                        Text("\(manager.singleCount)").font(.system(size: 140, weight: .bold, design: .monospaced)).minimumScaleFactor(0.5)
+                        Text("\(singleCount)").font(.system(size: 140, weight: .bold, design: .monospaced)).minimumScaleFactor(0.5)
                         Spacer().frame(height: 40)
                         HStack(spacing: 60) {
-                            Button(action: { manager.updateSingle(delta: -1) }) {
+                            Button(action: { singleCount -= 1 }) {
                                 Image(systemName: "minus.circle.fill").resizable().frame(width: 100, height: 100).foregroundColor(.secondary)
                             }
-                            Button(action: { manager.updateSingle(delta: 1) }) {
+                            Button(action: { singleCount += 1 }) {
                                 Image(systemName: "plus.circle.fill").resizable().frame(width: 100, height: 100).foregroundColor(.blue)
                             }
                         }
@@ -178,7 +116,7 @@ struct ContentView: View {
                 
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     if isMultiMode {
-                        Button(action: { manager.addPlayer() }) {
+                        Button(action: { addPlayer() }) {
                             Image(systemName: "person.badge.plus")
                         }
                     }
@@ -189,39 +127,79 @@ struct ContentView: View {
             }
             .alert("Are you sure?", isPresented: $showingResetAlert) {
                 Button("Reset", role: .destructive) {
-                    if isMultiMode { manager.resetPlayers() } else { manager.resetSingle() }
+                    if isMultiMode { resetPlayers() } else { resetSingle() }
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
                 Text(isMultiMode ? "This will reset all player scores to zero." : "This will reset the counter to zero.")
             }
             .sheet(isPresented: $showingHistory) {
-                HistoryView(manager: manager)
+                HistoryView()
             }
+        }
+    }
+    
+    
+    func addPlayer() {
+        let newPlayer = Player(score: 0)
+        context.insert(newPlayer)
+    }
+    
+    func resetSingle() {
+       
+        let entry = HistoryEntry(date: Date(), mode: "Single", value: "\(singleCount)")
+        context.insert(entry)
+        
+        singleCount = 0
+    }
+    
+    func resetPlayers() {
+       
+        let scoreString = players.enumerated()
+            .map { "P\($0 + 1): \($1.score)" }
+            .joined(separator: ", ")
+        
+        
+        let entry = HistoryEntry(date: Date(), mode: "Players", value: scoreString)
+        context.insert(entry)
+        
+     
+        for player in players {
+            player.score = 0
         }
     }
 }
 
 struct HistoryView: View {
-    var manager: ScoreManager
     @Environment(\.dismiss) var dismiss
+    @Environment(\.modelContext) var context
+    
+
+    @Query(sort: \HistoryEntry.date, order: .reverse) var history: [HistoryEntry]
 
     var body: some View {
         NavigationStack {
-            List(manager.history) { entry in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(entry.mode)
-                            .font(.headline)
-                        Spacer()
-                        Text(entry.date, style: .date)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+            List {
+                ForEach(history) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(entry.mode)
+                                .font(.headline)
+                            Spacer()
+                            Text(entry.date, style: .date)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        Text(entry.value)
+                            .font(.system(.body, design: .monospaced))
                     }
-                    Text(entry.value)
-                        .font(.system(.body, design: .monospaced))
+                    .padding(.vertical, 4)
                 }
-                .padding(.vertical, 4)
+                .onDelete { indexSet in
+                    for index in indexSet {
+                        context.delete(history[index])
+                    }
+                }
             }
             .navigationTitle("History")
             .toolbar {
@@ -230,7 +208,8 @@ struct HistoryView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Clear All", role: .destructive) {
-                        manager.clearHistory()
+                    
+                        try? context.delete(model: HistoryEntry.self)
                     }
                 }
             }
