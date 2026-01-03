@@ -14,7 +14,6 @@ struct SimpleCountApp: App {
         WindowGroup {
             ContentView()
         }
-        // This line creates the database
         .modelContainer(for: [Player.self, HistoryEntry.self])
     }
 }
