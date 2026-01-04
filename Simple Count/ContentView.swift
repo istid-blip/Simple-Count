@@ -1,157 +1,50 @@
 import SwiftUI
 import SwiftData
 
-@Model
-class Player {
-    var score: Int
-    var dateCreated: Date = Date()
-    
-    init(score: Int = 0) {
-        self.score = score
-    }
-}
-
-@Model
-class HistoryEntry {
-    var date: Date
-    var mode: String
-    var value: String
-    
-    init(date: Date, mode: String, value: String) {
-        self.date = date
-        self.mode = mode
-        self.value = value
-    }
-}
-
-let playerColors: [Color] = [.blue, .red, .green, .orange, .purple, .pink, .teal]
-
-
 struct ContentView: View {
-
     @Environment(\.modelContext) private var context
+    
+    // We keep the Data Source here so the parent owns the data
     @Query(sort: \Player.dateCreated) private var players: [Player]
-
     @AppStorage("single_count") private var singleCount: Int = 0
 
-    @State private var isMultiMode = false
+    // 0 = Single Mode, 1 = Players Mode
+    @State private var selectedModeIndex = 0
+    
     @State private var showingResetAlert = false
     @State private var showingHistory = false
 
-
-
     private let maxPlayers = 4
-
     
-   
     var body: some View {
         NavigationStack {
-            VStack {
-                Picker("Mode", selection: $isMultiMode) {
-                    Text("Single").tag(false)
-                    Text("Players").tag(true)
+            VStack(spacing: 0) {
+                // MARK: - Picker
+                Picker("Mode", selection: $selectedModeIndex) {
+                    Text("Single").tag(0)
+                    Text("Players").tag(1)
                 }
                 .pickerStyle(.segmented)
                 .padding()
 
-                if isMultiMode {
-                    if players.isEmpty {
-                        ContentUnavailableView(
-                            "No Players",
-                            systemImage: "person.badge.plus",
-                            description: Text("Tap + to add players")
-                        )
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.blue)
-                    
-
+                // MARK: - Content Area
+                // We use a ZStack + if/else instead of TabView.
+                // This removes the "Page Swipe" gesture, which fixes the "Row Delete" gesture.
+                ZStack {
+                    if selectedModeIndex == 0 {
+                        SingleScoreView(score: $singleCount)
                     } else {
-                        List {
-                            ForEach(players) { player in
-                                let index = players.firstIndex(of: player) ?? 0
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text("Player \(index + 1)")
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
-
-                                        Text("\(player.score)")
-                                            .font(.title.bold().monospaced())
-                                    }
-
-                                    Spacer()
-
-                                    HStack(spacing: 25) {
-                                        Button {
-                                            player.score -= 1
-                                        } label: {
-                                            Image(systemName: "minus.circle.fill")
-                                                .font(.largeTitle)
-                                                .foregroundColor(.secondary)
-                                        }
-
-                                        Button {
-                                            player.score += 1
-                                        } label: {
-                                            Image(systemName: "plus.circle.fill")
-                                                .font(.largeTitle)
-                                                .foregroundColor(
-                                                    playerColors[index % playerColors.count]
-                                                )
-                                        }
-                                    }
-                                    .buttonStyle(.borderless)
-                                }
-                                .listRowSeparator(index == players.count - 1 ? .hidden : .visible, edges: .bottom)
-                                .padding(.vertical, 8)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) {
-                                        context.delete(player)
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
-                                }
-                            }
-                        }
-                        .listStyle(.plain)
-                        
-                    }
-                } else {
-                    VStack {
-                        Spacer().frame(height: 40)
-
-                        Text("\(singleCount)")
-                            .font(.system(size: 140, weight: .bold, design: .monospaced))
-                            .minimumScaleFactor(0.5)
-
-                        Spacer().frame(height: 40)
-
-                        HStack(spacing: 60) {
-                            Button {
-                                singleCount -= 1
-                            } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .resizable()
-                                    .frame(width: 100, height: 100)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            Button {
-                                singleCount += 1
-                            } label: {
-                                Image(systemName: "plus.circle.fill")
-                                    .resizable()
-                                    .frame(width: 100, height: 100)
-                                    .foregroundColor(.blue)
-                            }
-                        }
-
-                        Spacer()
+                        MultiScoreView(players: players, playerColors: playerColors)
                     }
                 }
+                // This adds a fade animation when switching modes
+                .animation(.easeInOut, value: selectedModeIndex)
+                
+                Spacer()
             }
-            .navigationTitle("Simple Count")
+            .navigationTitle(selectedModeIndex == 0 ? "Simple Count" : "Player Scores")
             .toolbar {
+                // Leading: History Button
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
                         showingHistory = true
@@ -160,8 +53,10 @@ struct ContentView: View {
                     }
                 }
 
+                // Trailing: Add Player & Reset
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    if isMultiMode {
+                    
+                    if selectedModeIndex == 1 {
                         Button {
                             addPlayer()
                         } label: {
@@ -170,16 +65,15 @@ struct ContentView: View {
                         .disabled(players.count >= maxPlayers)
                     }
 
-
-                    Button(isMultiMode ? "Reset All" : "Reset") {
+                    Button(selectedModeIndex == 1 ? "Reset All" : "Reset") {
                         showingResetAlert = true
                     }
-                    .disabled(isMultiMode && players.isEmpty)
+                    .disabled(selectedModeIndex == 1 && players.isEmpty)
                 }
             }
             .alert("Reset", isPresented: $showingResetAlert) {
                 Button("Reset", role: .destructive) {
-                    if isMultiMode {
+                    if selectedModeIndex == 1 {
                         resetPlayers()
                     } else {
                         resetSingle()
@@ -187,10 +81,9 @@ struct ContentView: View {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text(
-                    isMultiMode
-                    ? "This will reset all player scores to zero and save the current scores to history"
-                    : "This will reset the counter to zero and save the score to history."
+                Text(selectedModeIndex == 1
+                    ? "Reset all player scores to zero and save to history?"
+                    : "Reset counter to zero and save to history?"
                 )
             }
             .sheet(isPresented: $showingHistory) {
@@ -199,6 +92,8 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Logic Helper Functions
+    
     func addPlayer() {
         guard players.count < maxPlayers else { return }
         context.insert(Player(score: 0))
@@ -228,91 +123,6 @@ struct ContentView: View {
 
         for player in players {
             player.score = 0
-        }
-    }
-}
-
-struct HistoryView: View {
-    @Environment(\.dismiss) var dismiss
-    @Environment(\.modelContext) var context
-    @Query(sort: \HistoryEntry.date, order: .reverse) var history: [HistoryEntry]
-
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(history) { entry in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(entry.mode)
-                                .font(.headline)
-                            Spacer()
-                            Text(entry.date, format: .dateTime.day().month().year().hour().minute())
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        if entry.mode == "Players" {
-                            let playerStrings = entry.value.components(separatedBy: ", ")
-                            
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 12) {
-                                    ForEach(Array(playerStrings.enumerated()), id: \.offset) { index, playerString in
-
-                                        let parts = playerString
-                                            .replacingOccurrences(of: ":", with: "")
-                                            .components(separatedBy: " ")
-                                        
-                                        if parts.count >= 2 {
-                                            let name = parts[0] // "P1"
-                                            let score = parts[1] // "5"
-                                            
-                                            HStack(spacing: 6) {
-                                                // THE BUBBLE (Name Only)
-                                                Text(name)
-                                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                                    .foregroundStyle(.white)
-                                                    .frame(width: 32, height: 32) // Fixed size = Perfect Circle
-                                                    .background(
-                                                        playerColors[index % playerColors.count]
-                                                    )
-                                                    .clipShape(Circle())
-
-                                                Text(score)
-                                                    .font(.system(.body, design: .monospaced))
-                                                    .fontWeight(.medium)
-                                            }
-                                            .padding(.trailing, 4)
-                                        }
-                                    }
-                                }
-                            }
-                        
-                        } else {
-                            Text(entry.value)
-                                .font(.system(.title3, design: .monospaced))
-                                .fontWeight(.semibold)
-                                .padding(.top, 2)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                .onDelete { indexSet in
-                    for index in indexSet {
-                        context.delete(history[index])
-                    }
-                }
-            }
-            .navigationTitle("History")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Clear All", role: .destructive) {
-                        try? context.delete(model: HistoryEntry.self)
-                    }
-                }
-            }
         }
     }
 }
