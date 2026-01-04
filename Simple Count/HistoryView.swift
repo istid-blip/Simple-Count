@@ -5,6 +5,8 @@ struct HistoryView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var context
     @Query(sort: \HistoryEntry.date, order: .reverse) var history: [HistoryEntry]
+    
+    @State private var showingClearConfirmation = false
 
     var body: some View {
         NavigationStack {
@@ -13,7 +15,7 @@ struct HistoryView: View {
                     ContentUnavailableView(
                         "No History",
                         systemImage: "clock",
-                        description: Text("Reset a game to save it here.")
+                        description: Text("Reset a counter to save it here.")
                     )
                 } else {
                     ForEach(history) { entry in
@@ -27,31 +29,26 @@ struct HistoryView: View {
                                     .foregroundColor(.secondary)
                             }
 
-                            if entry.mode == "Players" {
-                                // Logic to parse "P1: 5, P2: 3" into visual bubbles
-                                let playerStrings = entry.value.components(separatedBy: ", ")
+                            if entry.mode == "List" || entry.mode == "Players" {
+                                let itemStrings = entry.value.components(separatedBy: ", ")
                                 
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack(spacing: 12) {
-                                        ForEach(Array(playerStrings.enumerated()), id: \.offset) { index, playerString in
-
-                                            let parts = playerString
+                                        ForEach(Array(itemStrings.enumerated()), id: \.offset) { index, itemString in
+                                            let parts = itemString
                                                 .replacingOccurrences(of: ":", with: "")
                                                 .components(separatedBy: " ")
                                             
                                             if parts.count >= 2 {
-                                                let name = parts[0] // "P1"
-                                                let score = parts[1] // "5"
+                                                let label = parts[0]
+                                                let score = parts[1]
                                                 
                                                 HStack(spacing: 6) {
-                                                    // Player Circle
-                                                    Text(name)
+                                                    Text(label)
                                                         .font(.system(size: 10, weight: .bold, design: .rounded))
                                                         .foregroundStyle(.white)
                                                         .frame(width: 32, height: 32)
-                                                        .background(
-                                                            playerColors[index % playerColors.count]
-                                                        )
+                                                        .background(playerColors[index % playerColors.count])
                                                         .clipShape(Circle())
 
                                                     Text(score)
@@ -64,7 +61,6 @@ struct HistoryView: View {
                                     }
                                 }
                             } else {
-                                // Simple Text for Single Mode
                                 Text(entry.value)
                                     .font(.system(.title3, design: .monospaced))
                                     .fontWeight(.semibold)
@@ -85,13 +81,74 @@ struct HistoryView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Close") { dismiss() }
                 }
+                
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Clear All", role: .destructive) {
-                        try? context.delete(model: HistoryEntry.self)
+                    Button("Clear History") {
+                        showingClearConfirmation = true
                     }
                     .disabled(history.isEmpty)
                 }
             }
+            // UPDATED: Date-based deletion options
+            .confirmationDialog("Clear History", isPresented: $showingClearConfirmation) {
+                
+                Button("Clear Older than 1 Month") {
+                    deleteHistory(olderThan: .month)
+                }
+                
+                Button("Clear Older than 1 Year") {
+                    deleteHistory(olderThan: .year)
+                }
+                
+                Button("Clear All", role: .destructive) {
+                    deleteHistory(olderThan: .all)
+                }
+                
+                Button("Cancel", role: .cancel) { }
+            } message: {
+                Text("Select which entries to delete.")
+            }
+        }
+    }
+    
+    // Helper Enum for clarity
+    enum DeleteOption {
+        case month, year, all
+    }
+
+    // UPDATED: Logic to calculate dates and delete
+    func deleteHistory(olderThan option: DeleteOption) {
+        let now = Date()
+        let calendar = Calendar.current
+        
+        withAnimation {
+            switch option {
+            case .all:
+                // Efficiently delete everything
+                try? context.delete(model: HistoryEntry.self)
+                
+            case .month:
+                // Calculate date 1 month ago
+                if let cutoffDate = calendar.date(byAdding: .month, value: -1, to: now) {
+                    deleteItems(before: cutoffDate)
+                }
+                
+            case .year:
+                // Calculate date 1 year ago
+                if let cutoffDate = calendar.date(byAdding: .year, value: -1, to: now) {
+                    deleteItems(before: cutoffDate)
+                }
+            }
+        }
+    }
+    
+    // Helper to filter and delete items before a specific date
+    func deleteItems(before date: Date) {
+        let itemsToDelete = history.filter { $0.date < date }
+        
+        // If nothing matches, we could show an alert, but usually silent is fine
+        for item in itemsToDelete {
+            context.delete(item)
         }
     }
 }

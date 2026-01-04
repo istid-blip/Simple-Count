@@ -10,13 +10,14 @@ struct MultiScoreView: View {
     var body: some View {
         VStack {
             if players.isEmpty {
+                // UPDATED: Custom Empty State Text
                 ContentUnavailableView(
-                    "No Players",
-                    systemImage: "person.badge.plus",
-                    description: Text("Tap + to add players")
+                    "No Counters",
+                    systemImage: "list.number",
+                    description: Text("Tap + to add up to 4 counters")
                 )
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.blue)
+                .foregroundStyle(.gray)
             } else {
                 List {
                     ForEach(players) { player in
@@ -28,7 +29,6 @@ struct MultiScoreView: View {
                             color: playerColors[index % playerColors.count]
                         )
                     }
-                    // This creates the standard "Swipe to Delete" behavior
                     .onDelete(perform: deletePlayer)
                 }
                 .listStyle(.plain)
@@ -36,7 +36,6 @@ struct MultiScoreView: View {
         }
     }
     
-    // Helper function to handle the deletion
     private func deletePlayer(at offsets: IndexSet) {
         for index in offsets {
             context.delete(players[index])
@@ -52,33 +51,34 @@ struct PlayerRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text("Player \(index + 1)")
+                // UPDATED: "Counter #X"
+                Text("Counter #\(index + 1)")
                     .font(.caption)
                     .foregroundColor(.secondary)
+                    .monospaced()
 
                 Text("\(player.score)")
                     .font(.title.bold().monospaced())
             }
 
             Spacer()
-            // This ensures the empty space is tappable/swipeable
             .contentShape(Rectangle())
 
-            HStack(spacing: 25) {
+            HStack(spacing: 15) {
                 Button {
                     player.score -= 1
                 } label: {
                     Image(systemName: "minus.circle.fill")
-                        .font(.largeTitle)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 44))
+                        .foregroundStyle(.gray)
                 }
 
                 Button {
                     player.score += 1
                 } label: {
                     Image(systemName: "plus.circle.fill")
-                        .font(.largeTitle)
-                        .foregroundColor(color)
+                        .font(.system(size: 44))
+                        .foregroundStyle(color)
                 }
             }
             .buttonStyle(.borderless)

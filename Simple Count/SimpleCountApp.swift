@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 @main
-struct Simple_CountApp: App {
+struct SimpleCountApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()

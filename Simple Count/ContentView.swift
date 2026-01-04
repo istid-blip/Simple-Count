@@ -4,32 +4,27 @@ import SwiftData
 struct ContentView: View {
     @Environment(\.modelContext) private var context
     
-    // We keep the Data Source here so the parent owns the data
+    // We still use the 'Player' class internally to avoid database crashes,
+    // but we treat them as simple counters now.
     @Query(sort: \Player.dateCreated) private var players: [Player]
     @AppStorage("single_count") private var singleCount: Int = 0
 
-    // 0 = Single Mode, 1 = Players Mode
     @State private var selectedModeIndex = 0
-    
     @State private var showingResetAlert = false
     @State private var showingHistory = false
 
-    private let maxPlayers = 4
+    private let maxPlayers = 8 // Increased limit since they are just counters now!
     
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // MARK: - Picker
                 Picker("Mode", selection: $selectedModeIndex) {
                     Text("Single").tag(0)
-                    Text("Players").tag(1)
+                    Text("List").tag(1) // Renamed from "Players"
                 }
                 .pickerStyle(.segmented)
                 .padding()
 
-                // MARK: - Content Area
-                // We use a ZStack + if/else instead of TabView.
-                // This removes the "Page Swipe" gesture, which fixes the "Row Delete" gesture.
                 ZStack {
                     if selectedModeIndex == 0 {
                         SingleScoreView(score: $singleCount)
@@ -37,30 +32,25 @@ struct ContentView: View {
                         MultiScoreView(players: players, playerColors: playerColors)
                     }
                 }
-                // This adds a fade animation when switching modes
                 .animation(.easeInOut, value: selectedModeIndex)
                 
                 Spacer()
             }
-            .navigationTitle(selectedModeIndex == 0 ? "Simple Count" : "Player Scores")
+            // Title changes based on mode
+            .navigationTitle(selectedModeIndex == 0 ? "Counter" : "Score List")
             .toolbar {
-                // Leading: History Button
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        showingHistory = true
-                    } label: {
+                    Button { showingHistory = true } label: {
                         Image(systemName: "clock.arrow.circlepath")
                     }
                 }
 
-                // Trailing: Add Player & Reset
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    
                     if selectedModeIndex == 1 {
                         Button {
-                            addPlayer()
+                            addCounter()
                         } label: {
-                            Image(systemName: "person.badge.plus")
+                            Image(systemName: "plus") // Simple plus icon
                         }
                         .disabled(players.count >= maxPlayers)
                     }
@@ -74,7 +64,7 @@ struct ContentView: View {
             .alert("Reset", isPresented: $showingResetAlert) {
                 Button("Reset", role: .destructive) {
                     if selectedModeIndex == 1 {
-                        resetPlayers()
+                        resetList()
                     } else {
                         resetSingle()
                     }
@@ -82,7 +72,7 @@ struct ContentView: View {
                 Button("Cancel", role: .cancel) { }
             } message: {
                 Text(selectedModeIndex == 1
-                    ? "Reset all player scores to zero and save to history?"
+                    ? "Reset all counters to zero and save to history?"
                     : "Reset counter to zero and save to history?"
                 )
             }
@@ -91,10 +81,8 @@ struct ContentView: View {
             }
         }
     }
-
-    // MARK: - Logic Helper Functions
     
-    func addPlayer() {
+    func addCounter() {
         guard players.count < maxPlayers else { return }
         context.insert(Player(score: 0))
     }
@@ -109,14 +97,15 @@ struct ContentView: View {
         singleCount = 0
     }
 
-    func resetPlayers() {
+    func resetList() {
+        // Updated format: "#1: 5, #2: 3" instead of "P1..."
         let scoreString = players.enumerated()
-            .map { "P\($0 + 1): \($1.score)" }
+            .map { "#\($0 + 1): \($1.score)" }
             .joined(separator: ", ")
 
         let entry = HistoryEntry(
             date: Date(),
-            mode: "Players",
+            mode: "List", // Saving as "List" mode now
             value: scoreString
         )
         context.insert(entry)
