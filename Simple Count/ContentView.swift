@@ -102,6 +102,7 @@ struct ContentView: View {
                                     }
                                     .buttonStyle(.borderless)
                                 }
+                                .listRowSeparator(index == players.count - 1 ? .hidden : .visible, edges: .bottom)
                                 .padding(.vertical, 8)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
@@ -113,6 +114,7 @@ struct ContentView: View {
                             }
                         }
                         .listStyle(.plain)
+                        
                     }
                 } else {
                     VStack {
