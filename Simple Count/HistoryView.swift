@@ -19,55 +19,7 @@ struct HistoryView: View {
                     )
                 } else {
                     ForEach(history) { entry in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(entry.mode)
-                                    .font(.headline)
-                                Spacer()
-                                Text(entry.date, format: .dateTime.day().month().year().hour().minute())
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            if entry.mode == "List" || entry.mode == "Players" {
-                                let itemStrings = entry.value.components(separatedBy: ", ")
-                                
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 12) {
-                                        ForEach(Array(itemStrings.enumerated()), id: \.offset) { index, itemString in
-                                            let parts = itemString
-                                                .replacingOccurrences(of: ":", with: "")
-                                                .components(separatedBy: " ")
-                                            
-                                            if parts.count >= 2 {
-                                                let label = parts[0]
-                                                let score = parts[1]
-                                                
-                                                HStack(spacing: 6) {
-                                                    Text(label)
-                                                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                                                        .foregroundStyle(.white)
-                                                        .frame(width: 32, height: 32)
-                                                        .background(playerColors[index % playerColors.count])
-                                                        .clipShape(Circle())
-
-                                                    Text(score)
-                                                        .font(.system(.body, design: .monospaced))
-                                                        .fontWeight(.medium)
-                                                }
-                                                .padding(.trailing, 4)
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                Text(entry.value)
-                                    .font(.system(.title3, design: .monospaced))
-                                    .fontWeight(.semibold)
-                                    .padding(.top, 2)
-                            }
-                        }
-                        .padding(.vertical, 4)
+                        HistoryEntryRow(entry: entry)
                     }
                     .onDelete { indexSet in
                         for index in indexSet {
@@ -89,21 +41,10 @@ struct HistoryView: View {
                     .disabled(history.isEmpty)
                 }
             }
-            // UPDATED: Date-based deletion options
             .confirmationDialog("Clear History", isPresented: $showingClearConfirmation) {
-                
-                Button("Clear Older than 1 Month") {
-                    deleteHistory(olderThan: .month)
-                }
-                
-                Button("Clear Older than 1 Year") {
-                    deleteHistory(olderThan: .year)
-                }
-                
-                Button("Clear All", role: .destructive) {
-                    deleteHistory(olderThan: .all)
-                }
-                
+                Button("Clear Older than 1 Month") { deleteHistory(olderThan: .month) }
+                Button("Clear Older than 1 Year") { deleteHistory(olderThan: .year) }
+                Button("Clear All", role: .destructive) { deleteHistory(olderThan: .all) }
                 Button("Cancel", role: .cancel) { }
             } message: {
                 Text("Select which entries to delete.")
@@ -111,12 +52,9 @@ struct HistoryView: View {
         }
     }
     
-    // Helper Enum for clarity
-    enum DeleteOption {
-        case month, year, all
-    }
+    // --- Logic for deleting items ---
+    enum DeleteOption { case month, year, all }
 
-    // UPDATED: Logic to calculate dates and delete
     func deleteHistory(olderThan option: DeleteOption) {
         let now = Date()
         let calendar = Calendar.current
@@ -124,17 +62,12 @@ struct HistoryView: View {
         withAnimation {
             switch option {
             case .all:
-                // Efficiently delete everything
                 try? context.delete(model: HistoryEntry.self)
-                
             case .month:
-                // Calculate date 1 month ago
                 if let cutoffDate = calendar.date(byAdding: .month, value: -1, to: now) {
                     deleteItems(before: cutoffDate)
                 }
-                
             case .year:
-                // Calculate date 1 year ago
                 if let cutoffDate = calendar.date(byAdding: .year, value: -1, to: now) {
                     deleteItems(before: cutoffDate)
                 }
@@ -142,13 +75,107 @@ struct HistoryView: View {
         }
     }
     
-    // Helper to filter and delete items before a specific date
     func deleteItems(before date: Date) {
         let itemsToDelete = history.filter { $0.date < date }
-        
-        // If nothing matches, we could show an alert, but usually silent is fine
         for item in itemsToDelete {
             context.delete(item)
+        }
+    }
+}
+
+// Separate row view with editable name
+struct HistoryEntryRow: View {
+    @Bindable var entry: HistoryEntry
+    @FocusState private var isFocused: Bool
+    
+    // Character limit for entry names
+    private let maxCharacters = 15
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                TextField("Entry Name", text: $entry.mode)
+                    .font(.headline)
+                    .textFieldStyle(.plain)
+                    .focused($isFocused)
+                    .submitLabel(.done)
+                    .onChange(of: entry.mode) { oldValue, newValue in
+                        // Limit the character count
+                        if newValue.count > maxCharacters {
+                            entry.mode = String(newValue.prefix(maxCharacters))
+                        }
+                    }
+                    .onSubmit {
+                        isFocused = false
+                    }
+                
+                Spacer()
+                
+                Text(entry.date, format: .dateTime.day().month().year().hour().minute())
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            // Check if the value contains player data format (name: score, name: score)
+            if entry.value.contains(": ") && entry.value.contains(", ") {
+                PlayerScoresView(valueString: entry.value)
+            } else {
+                // Single Counter Mode
+                Text(entry.value)
+                    .font(.system(.title3, design: .monospaced))
+                    .fontWeight(.semibold)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // Dismiss keyboard when tapping outside the text field
+            isFocused = false
+        }
+    }
+}
+
+// Separate view to avoid type-checking complexity
+struct PlayerScoresView: View {
+    let valueString: String
+    
+    var body: some View {
+        let itemStrings = valueString.components(separatedBy: ", ")
+        
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(itemStrings.enumerated()), id: \.offset) { index, itemString in
+                    let parts = itemString.components(separatedBy: ": ")
+                    
+                    if parts.count == 2 {
+                        let name = parts[0]
+                        let score = parts[1]
+                        
+                        HStack(spacing: 6) {
+                            Text(name)
+                                .fontWeight(.medium)
+                                .font(.caption)
+                                .foregroundColor(.white)
+                                .padding(.vertical, 6)
+                                .padding(.horizontal, 10)
+                                .background(playerColors[index % playerColors.count])
+                                .clipShape(Capsule())
+                            
+                            Text(score)
+                                .font(.caption)
+                                .fontWeight(.bold)
+                                .monospaced()
+                                .foregroundColor(.primary)
+                        }
+                        .padding(.vertical, 2)
+                        .padding(.horizontal, 6)
+                        .background(playerColors[index % playerColors.count].opacity(0.2))
+                        .clipShape(Capsule())
+                    }
+                }
+            }
+            .padding(.vertical, 4)
         }
     }
 }

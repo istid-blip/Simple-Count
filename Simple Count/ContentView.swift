@@ -13,7 +13,7 @@ struct ContentView: View {
     @State private var showingResetAlert = false
     @State private var showingHistory = false
 
-    private let maxPlayers = 8 // Increased limit since they are just counters now!
+    private let maxPlayers = 4
     
     var body: some View {
         NavigationStack {
@@ -83,9 +83,13 @@ struct ContentView: View {
     }
     
     func addCounter() {
-        guard players.count < maxPlayers else { return }
-        context.insert(Player(score: 0))
-    }
+            guard players.count < maxPlayers else { return }
+            
+            // Give it a default name like "Player 1", "Player 2"
+            let newName = "Counter \(players.count + 1)"
+            
+            context.insert(Player(name: newName, score: 0))
+        }
 
     func resetSingle() {
         let entry = HistoryEntry(
@@ -98,20 +102,21 @@ struct ContentView: View {
     }
 
     func resetList() {
-        // Updated format: "#1: 5, #2: 3" instead of "P1..."
-        let scoreString = players.enumerated()
-            .map { "#\($0 + 1): \($1.score)" }
-            .joined(separator: ", ")
+            // Updated format: Uses the actual custom name now!
+            // "Dave: 5, Sarah: 3"
+            let scoreString = players
+                .map { "\($0.name): \($0.score)" }
+                .joined(separator: ", ")
 
-        let entry = HistoryEntry(
-            date: Date(),
-            mode: "List", // Saving as "List" mode now
-            value: scoreString
-        )
-        context.insert(entry)
+            let entry = HistoryEntry(
+                date: Date(),
+                mode: "List",
+                value: scoreString
+            )
+            context.insert(entry)
 
-        for player in players {
-            player.score = 0
+            for player in players {
+                player.score = 0
+            }
         }
-    }
 }

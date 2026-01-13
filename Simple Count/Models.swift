@@ -6,10 +6,13 @@ let playerColors: [Color] = [.blue, .red, .green, .orange, .purple, .pink, .teal
 
 @Model
 class Player {
+    var name: String // <--- NEW
     var score: Int
     var dateCreated: Date = Date()
     
-    init(score: Int = 0) {
+    // Update init to accept a name
+    init(name: String, score: Int = 0) {
+        self.name = name
         self.score = score
     }
 }

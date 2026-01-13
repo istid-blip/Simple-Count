@@ -19,7 +19,7 @@ struct SingleScoreView: View {
                     score -= 1
                 } label: {
                     Image(systemName: "minus.circle.fill")
-                        // CLEANER: Treat it like a font
+
                         .font(.system(size: 110))
                         .foregroundStyle(.gray)
                 }

@@ -6,7 +6,7 @@ struct MultiScoreView: View {
     let playerColors: [Color]
     
     @Environment(\.modelContext) private var context
-
+    
     var body: some View {
         VStack {
             if players.isEmpty {
@@ -47,23 +47,42 @@ struct PlayerRow: View {
     @Bindable var player: Player
     let index: Int
     let color: Color
-
+    @FocusState private var isFocused: Bool
+    
+    // Character limit constant - change this to adjust the limit
+    private let maxCharacters = 20
+    
     var body: some View {
         HStack {
-            VStack(alignment: .leading) {
-                // UPDATED: "Counter #X"
-                Text("Counter #\(index + 1)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .monospaced()
-
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("Player Name", text: $player.name)
+                    .font(.headline)
+                    .textFieldStyle(.plain)
+                    .focused($isFocused)
+                    .submitLabel(.done)
+                    .onChange(of: player.name) { oldValue, newValue in
+                        // Limit the character count
+                        if newValue.count > maxCharacters {
+                            player.name = String(newValue.prefix(maxCharacters))
+                        }
+                    }
+                    // If user clears the name, give it a default back
+                    .onSubmit {
+                        if player.name.isEmpty {
+                            player.name = "Counter #\(index + 1)"
+                        }
+                    }
+                
                 Text("\(player.score)")
                     .font(.title.bold().monospaced())
             }
-
             Spacer()
+            
             .contentShape(Rectangle())
-
+            .onTapGesture {
+                isFocused = false
+            }
+            
             HStack(spacing: 15) {
                 Button {
                     player.score -= 1
@@ -72,7 +91,8 @@ struct PlayerRow: View {
                         .font(.system(size: 44))
                         .foregroundStyle(.gray)
                 }
-
+                .buttonStyle(.borderless) // Fixes button taps in Lists
+                
                 Button {
                     player.score += 1
                 } label: {
@@ -80,8 +100,8 @@ struct PlayerRow: View {
                         .font(.system(size: 44))
                         .foregroundStyle(color)
                 }
+                .buttonStyle(.borderless)
             }
-            .buttonStyle(.borderless)
         }
         .padding(.vertical, 8)
     }
