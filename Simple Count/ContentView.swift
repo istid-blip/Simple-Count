@@ -55,14 +55,14 @@ struct ContentView: View {
                         .disabled(players.count >= maxPlayers)
                     }
 
-                    Button(selectedModeIndex == 1 ? "Reset All" : "Reset") {
+                    Button(selectedModeIndex == 1 ? "Save All" : "Save") {
                         showingResetAlert = true
                     }
                     .disabled(selectedModeIndex == 1 && players.isEmpty)
                 }
             }
-            .alert("Reset", isPresented: $showingResetAlert) {
-                Button("Reset", role: .destructive) {
+            .alert("Save and reset", isPresented: $showingResetAlert) {
+                Button("Save and reset", role: .destructive) {
                     if selectedModeIndex == 1 {
                         resetList()
                     } else {
@@ -72,8 +72,8 @@ struct ContentView: View {
                 Button("Cancel", role: .cancel) { }
             } message: {
                 Text(selectedModeIndex == 1
-                    ? "Reset all counters to zero and save to history?"
-                    : "Reset counter to zero and save to history?"
+                    ? "Save to history and reset all counters to zero?"
+                    : "Save to history and reset counter to zero?"
                 )
             }
             .sheet(isPresented: $showingHistory) {
@@ -86,7 +86,7 @@ struct ContentView: View {
             guard players.count < maxPlayers else { return }
             
             // Give it a default name like "Player 1", "Player 2"
-            let newName = "Counter \(players.count + 1)"
+            let newName = "Counter #\(players.count + 1)"
             
             context.insert(Player(name: newName, score: 0))
         }

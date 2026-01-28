@@ -55,11 +55,14 @@ struct PlayerRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                TextField("Player Name", text: $player.name)
+                TextField("Counter Name", text: $player.name)
                     .font(.headline)
                     .textFieldStyle(.plain)
                     .focused($isFocused)
                     .submitLabel(.done)
+                    .opacity(isFocused ? 0.6 : 1.0)
+                    .animation(.easeInOut(duration: 0.2), value: isFocused)
+                    .scaleEffect(isFocused ? 1.04 : 1.0)
                     .onChange(of: player.name) { oldValue, newValue in
                         // Limit the character count
                         if newValue.count > maxCharacters {
